@@ -433,5 +433,12 @@ TEST_CASE("cZapBuffer - radio snapshot begins at a complete audio PES", "[zapbuf
 	std::vector<uint8_t> out(2 * TS_SIZE);
 	REQUIRE(buffer.CopySnapshot(out.data(), out.size(), nullptr, 0) == out.size());
 	REQUIRE(CounterAt(out, 0) == 2);
-	REQUIRE(TakeNewest(buffer) == out);
+	// Native radio intentionally retains more audio when no audio threshold
+	// is supplied; the network snapshot starts at the newest complete PES.
+	REQUIRE(buffer.Ready());
+	const auto native = TakeNewest(buffer);
+	REQUIRE(native.size() == 3 * TS_SIZE);
+	REQUIRE(CounterAt(native, 0) == 1);
+	REQUIRE(std::vector<uint8_t>(native.begin() + TS_SIZE, native.end()) == out);
+	REQUIRE_FALSE(buffer.Ready());
 }
