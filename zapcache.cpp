@@ -147,6 +147,7 @@ void cZapReceiver::Info(int *frames, bool *ready)
 
 // Read only: a concurrent receiver or native splice takes precedence.
 size_t cZapReceiver::CopySnapshot(const char *channelId, int deviceNumber,
+                                  const int *pids, size_t pidCount,
                                   uint8_t *out, size_t capacity)
 {
 	if (!channelId || m_channelId != channelId || m_tuneOnly ||
@@ -154,7 +155,10 @@ size_t cZapReceiver::CopySnapshot(const char *channelId, int deviceNumber,
 		return 0;
 
 	std::unique_lock<std::mutex> lock(m_mutex, std::try_to_lock);
-	if (!lock.owns_lock() || m_taken || !m_attached)
+	if (!lock.owns_lock() || m_taken || !m_attached || !pids ||
+	    !pidCount || pidCount != m_pids.size() ||
+	    NumPids() != static_cast<int>(pidCount) ||
+	    !std::is_permutation(m_pids.begin(), m_pids.end(), pids))
 		return 0;
 
 	const size_t size = m_buffer.CopySnapshot(out, capacity,
@@ -556,7 +560,8 @@ cZapReceiver *cZapCache::ReceiverFor(int channelNum) const
 
 // Keep receiver lifetime protected by the existing cache lock.
 size_t cZapCache::CopySnapshot(const char *channelId, int deviceNumber,
-                              uint8_t *out, size_t capacity)
+                              const int *pids, size_t pidCount,
+                                  uint8_t *out, size_t capacity)
 {
 	std::unique_lock<std::mutex> lock(m_mutex, std::try_to_lock);
 	if (!lock.owns_lock())
@@ -564,14 +569,14 @@ size_t cZapCache::CopySnapshot(const char *channelId, int deviceNumber,
 
 	for (cZapReceiver *receiver : m_pReceivers) {
 		if (receiver) {
-			const size_t size = receiver->CopySnapshot(channelId, deviceNumber, out, capacity);
+			const size_t size = receiver->CopySnapshot(channelId, deviceNumber, pids, pidCount, out, capacity);
 			if (size)
 				return size;
 		}
 	}
 	for (cZapReceiver *receiver : { m_pLive, m_pEntered }) {
 		if (receiver) {
-			const size_t size = receiver->CopySnapshot(channelId, deviceNumber, out, capacity);
+			const size_t size = receiver->CopySnapshot(channelId, deviceNumber, pids, pidCount, out, capacity);
 			if (size)
 				return size;
 		}

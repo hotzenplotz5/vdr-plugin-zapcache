@@ -209,7 +209,8 @@ switch to it may start with its buffer:
 
 `ZapCache-Snapshot-v1.0` copies the newest independently decodable PES
 window plus the pending detector tail into caller-owned storage. It matches
-the exact channel ID and already attached device number. A busy, missing,
+the exact channel ID, already attached device number and distinct nonzero
+PID set of the live receiver. A busy, missing,
 unready or oversized cache returns zero bytes without changing native splice,
 receiver ownership or statistics. Consumers must verify PID/program identity
 and exact ordered TS overlap before prepending anything to their live stream;

@@ -268,7 +268,8 @@ bool cPluginZapcache::Service(const char *id, void *data)
 		if (data) {
 			auto *snapshot = static_cast<ZapCacheSnapshot_v1_0 *>(data);
 			snapshot->size = m_zapCache.CopySnapshot(snapshot->channelId,
-			    snapshot->deviceNumber, snapshot->data, snapshot->capacity);
+			    snapshot->deviceNumber, snapshot->pids, snapshot->pidCount,
+			    snapshot->data, snapshot->capacity);
 		}
 		return true;
 	}

@@ -91,7 +91,7 @@ public:
 	bool IsRadio(void) const { return !m_vpid; }                             ///< true, if a radio channel is received
 	bool IsTaken(void);
 	void Info(int *, bool *);
-	size_t CopySnapshot(const char *, int, uint8_t *, size_t);
+	size_t CopySnapshot(const char *, int, const int *, size_t, uint8_t *, size_t);
 	std::vector<uint8_t> Take(const uint8_t *, int64_t, int64_t, cZapBuffer::sTaken *);
 
 protected:
@@ -224,7 +224,7 @@ public:
 	void ResetStats(void);
 
 	bool SpliceArmed(void);
-	size_t CopySnapshot(const char *, int, uint8_t *, size_t);
+	size_t CopySnapshot(const char *, int, const int *, size_t, uint8_t *, size_t);
 	int Splice(const uchar *, int, int (*)(void *, const uchar *, int), void *);
 
 private:
