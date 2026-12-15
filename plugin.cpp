@@ -264,6 +264,15 @@ bool cPluginZapcache::Service(const char *id, void *data)
 		return true;
 	}
 
+	if (!strcmp(id, ZAPCACHE_SNAPSHOT_V1_0)) {
+		if (data) {
+			auto *snapshot = static_cast<ZapCacheSnapshot_v1_0 *>(data);
+			snapshot->size = m_zapCache.CopySnapshot(snapshot->channelId,
+			    snapshot->deviceNumber, snapshot->data, snapshot->capacity);
+		}
+		return true;
+	}
+
 	if (strcmp(id, ZAPCACHE_SERVICE_V1_0))
 		return false;
 

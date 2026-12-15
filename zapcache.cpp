@@ -44,6 +44,7 @@
  */
 cZapReceiver::cZapReceiver(const sZapChannel &channel, cDevice *device, const cChannel *camChannel, bool tuneOnly)
 	: cReceiver(camChannel, camChannel ? CAM_PRIORITY : MINPRIORITY),
+	  m_channelId(channel.id),
 	  m_channelNumber(channel.number),
 	  m_pDevice(device),
 	  m_vpid(channel.vpid),
@@ -82,6 +83,7 @@ sZapChannel sZapChannel::FromChannel(const cChannel *channel)
 {
 	sZapChannel c;
 
+	c.id = *channel->GetChannelID().ToString();
 	c.number = channel->Number();
 	c.name = channel->Name();
 	c.vpid = channel->Vpid();
@@ -141,6 +143,23 @@ void cZapReceiver::Info(int *frames, bool *ready)
 
 	*frames = m_buffer.Radio() ? m_buffer.AudioMs() : m_buffer.Frames();
 	*ready = m_buffer.Ready();
+}
+
+// Read only: a concurrent receiver or native splice takes precedence.
+size_t cZapReceiver::CopySnapshot(const char *channelId, int deviceNumber,
+                                  uint8_t *out, size_t capacity)
+{
+	if (!channelId || m_channelId != channelId || m_tuneOnly ||
+	    !m_attached || m_pDevice->DeviceNumber() != deviceNumber)
+		return 0;
+
+	std::unique_lock<std::mutex> lock(m_mutex, std::try_to_lock);
+	if (!lock.owns_lock() || m_taken || !m_attached)
+		return 0;
+
+	const size_t size = m_buffer.CopySnapshot(out, capacity,
+	                                         m_pending.data(), m_pending.size());
+	return m_attached ? size : 0;
 }
 
 /**
@@ -533,6 +552,31 @@ cZapReceiver *cZapCache::ReceiverFor(int channelNum) const
 		return m_pEntered;
 
 	return nullptr;
+}
+
+// Keep receiver lifetime protected by the existing cache lock.
+size_t cZapCache::CopySnapshot(const char *channelId, int deviceNumber,
+                              uint8_t *out, size_t capacity)
+{
+	std::unique_lock<std::mutex> lock(m_mutex, std::try_to_lock);
+	if (!lock.owns_lock())
+		return 0;
+
+	for (cZapReceiver *receiver : m_pReceivers) {
+		if (receiver) {
+			const size_t size = receiver->CopySnapshot(channelId, deviceNumber, out, capacity);
+			if (size)
+				return size;
+		}
+	}
+	for (cZapReceiver *receiver : { m_pLive, m_pEntered }) {
+		if (receiver) {
+			const size_t size = receiver->CopySnapshot(channelId, deviceNumber, out, capacity);
+			if (size)
+				return size;
+		}
+	}
+	return 0;
 }
 
 /**

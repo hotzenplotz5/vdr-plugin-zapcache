@@ -43,6 +43,7 @@ class cDevice;
  * @ingroup zapcache
  */
 struct sZapChannel {
+	std::string id;                 ///< stable VDR channel identity
 	int number = 0;                 ///< channel number (0: none)
 	std::string name;               ///< channel name (for the log)
 	int vpid = 0;                   ///< video pid
@@ -90,6 +91,7 @@ public:
 	bool IsRadio(void) const { return !m_vpid; }                             ///< true, if a radio channel is received
 	bool IsTaken(void);
 	void Info(int *, bool *);
+	size_t CopySnapshot(const char *, int, uint8_t *, size_t);
 	std::vector<uint8_t> Take(const uint8_t *, int64_t, int64_t, cZapBuffer::sTaken *);
 
 protected:
@@ -97,6 +99,7 @@ protected:
 	virtual void Receive(const uchar *, int);
 
 private:
+	std::string m_channelId;
 	int m_channelNumber;                    ///< number of the received channel
 	cDevice *m_pDevice;                     ///< device, which receives the channel
 	std::atomic<bool> m_attached = false;   ///< the receiver is attached (VDR may detach it, if it needs the device)
@@ -221,6 +224,7 @@ public:
 	void ResetStats(void);
 
 	bool SpliceArmed(void);
+	size_t CopySnapshot(const char *, int, uint8_t *, size_t);
 	int Splice(const uchar *, int, int (*)(void *, const uchar *, int), void *);
 
 private:

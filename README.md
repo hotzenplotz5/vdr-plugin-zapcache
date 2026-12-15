@@ -205,6 +205,17 @@ switch to it may start with its buffer:
 	int channelNumber = channel->Number();
 	cPluginManager::CallFirstService("ZapCache-Select-v1.0", &channelNumber);
 
+## Optional snapshot for independent receivers (development)
+
+`ZapCache-Snapshot-v1.0` copies the newest independently decodable PES
+window plus the pending detector tail into caller-owned storage. It matches
+the exact channel ID and already attached device number. A busy, missing,
+unready or oversized cache returns zero bytes without changing native splice,
+receiver ownership or statistics. Consumers must verify PID/program identity
+and exact ordered TS overlap before prepending anything to their live stream;
+a miss uses the normal live path. No new tune-ahead request is made.
+The native output interface is unchanged.
+
 ## Tests
 
 The unit tests of the buffer use Catch2 v3:

@@ -59,6 +59,8 @@
 #ifndef __ZAPCACHE_SERVICE_H
 #define __ZAPCACHE_SERVICE_H
 
+#include <stddef.h>
+
 #ifndef __cplusplus
 #include <stdbool.h>
 #endif
@@ -181,6 +183,21 @@ struct ZapCacheChannel_v1_0 {
 struct ZapCacheChannels_v1_0 {
 	int count;      /**< number of the channels */
 	struct ZapCacheChannel_v1_0 channels[ZAPCACHE_MAX_CHANNELS]; /**< the channels */
+};
+
+/** Optional non-consuming snapshot for an already attached independent receiver.
+ * No channel selection, tuning, native splice or statistics changes.
+ * The caller owns the output storage; size is zero on miss (ignore output).
+ * The consumer must prove an exact ordered overlap with its own live TS and
+ * the same PID/program view before joining. No PAT/PMT is added here.
+ */
+#define ZAPCACHE_SNAPSHOT_V1_0 "ZapCache-Snapshot-v1.0"
+struct ZapCacheSnapshot_v1_0 {
+	const char *channelId;     /**< canonical VDR tChannelID::ToString() */
+	int deviceNumber;         /**< zero-based cDevice::DeviceNumber() */
+	unsigned char *data;      /**< caller-owned output */
+	size_t capacity;          /**< output capacity in bytes */
+	size_t size;              /**< output: whole TS packets, zero on miss */
 };
 
 #endif
