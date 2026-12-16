@@ -217,6 +217,7 @@ public:
 	void ChannelChanged(int);
 	void MainThreadHook(int, const sZapCacheSetup &);
 	void Clear(void);
+	bool YieldSpeculative(int deviceNumber); // main thread only
 
 	void ReportSwitchEvent(int);
 	void ReportFrameCorrection(int, int);
@@ -285,6 +286,7 @@ private:
 	int64_t m_correctionSum[2] = {};         ///< sum of the frame corrections after a switch [without buffer, with buffer]
 	int m_correctionCount[2] = {};           ///< number of these switches
 	time_t m_lastSwitch;                     ///< time of the last channel switch (also by SVDRP)
+	std::chrono::steady_clock::time_point m_yieldHoldUntil{}; // main thread only
 	bool m_released = false;                 ///< the receivers were released without key press (main thread only)
 
 	void FinishCorrections(bool);

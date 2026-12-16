@@ -607,6 +607,49 @@ void cZapCache::Clear(void)
 		delete receiver;
 }
 
+// Remove only our speculative neighbours, never the live/entered receiver
+// or a receiver owned by another plugin. Deletion remains on the VDR main
+// thread and outside the cache lock, just like Clear()/Prepare().
+bool cZapCache::YieldSpeculative(int deviceNumber)
+{
+	if (!cThread::IsMainThread() || deviceNumber < 0 ||
+	    deviceNumber >= cDevice::NumDevices())
+		return false;
+	cDevice *device = cDevice::GetDevice(deviceNumber);
+	if (!device || device == cDevice::PrimaryDevice() ||
+	    device == cDevice::ActualDevice() || device->CamSlot() ||
+	    device->Replaying() || device->Occupied() || !device->Receiving() ||
+	    device->Priority() != MINPRIORITY)
+		return false;
+
+	cZapReceiver *released[MAX_RECEIVERS] = {};
+	bool any = false;
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		if (m_spliceArmed || (m_pLive && m_pLive->Device() == device) ||
+		    (m_pEntered && m_pEntered->Device() == device))
+			return false;
+		for (int i = 0; i < MAX_RECEIVERS; ++i) {
+			if (m_pReceivers[i] && m_pReceivers[i]->Device() == device) {
+				released[i] = m_pReceivers[i];
+				m_pReceivers[i] = nullptr;
+				any = true;
+			}
+		}
+	}
+	if (!any)
+		return false;
+	for (auto *receiver : released)
+		delete receiver;
+
+	// Leave the caller a short handoff window. Do not immediately pre-tune
+	// again in this or the next hook; pending local work resumes normally.
+	m_yieldHoldUntil = std::chrono::steady_clock::now() +
+	                   std::chrono::milliseconds(700);
+	isyslog("zapcache: yielded speculative receiver on device %d", deviceNumber + 1);
+	return true;
+}
+
 /**
  * Tune the neighbour channels after a channel switch
  *
@@ -692,6 +735,9 @@ void cZapCache::MainThreadHook(int mode, const sZapCacheSetup &setup)
 			return;
 		}
 	}
+
+	if (std::chrono::steady_clock::now() < m_yieldHoldUntil)
+		return;
 
 	// a key was pressed after the release, tune the channels again, but not
 	// for the keys of a menu (the next channel switch would tune them anyway)
