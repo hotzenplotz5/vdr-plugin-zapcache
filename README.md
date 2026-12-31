@@ -232,9 +232,12 @@ VDR channel or device locks. Check the service return and the
 `released` field separately; if the service is absent or declines, keep
 the normal receiver admission behaviour.
 
-ZapCache dispatches the request on the VDR main thread. The caller waits
-at most 500 ms for the dispatch result; an already running release can
-finish after that deadline. Only ZapCache's speculative neighbour
+ZapCache dispatches the request on the VDR main thread, where it also
+handles native receiver changes. The request may wait up to 2000 ms for
+dispatch (VDR may wait 1000 ms for an input event). If it expires before
+dispatch, no receiver is released. Once dispatch starts, the caller waits
+for the actual result: the detach itself is not time-bounded and nothing
+is released after the call returns. Only ZapCache's speculative neighbour
 receivers are candidates, never the active native receiver or another
 plugin's receiver. The 700 ms hold prevents immediate speculative
 reacquisition. A release is not a reservation: the caller must repeat

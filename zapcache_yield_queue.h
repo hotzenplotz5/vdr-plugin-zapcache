@@ -6,10 +6,10 @@
 #include <memory>
 #include <mutex>
 
-// A single bounded request, dispatched only by the VDR main thread.
+// A single request with a bounded dispatch window, owned by the VDR main thread.
 // Never store a caller-owned pointer or hold the queue lock during detach.
-// A request that expires before dispatch is removed; an in-flight release
-// can finish after a timeout, but only affects speculative cache receivers.
+// An expired request is removed before dispatch. Once claimed, wait for the
+// real outcome: reporting failure before detach finishes would race admission.
 class cZapYieldQueue {
 	using Clock = std::chrono::steady_clock;
 	struct State {
@@ -24,19 +24,23 @@ class cZapYieldQueue {
 	std::shared_ptr<State> pending;
 	bool stopped = false;
 public:
-	bool Request(int device, std::chrono::milliseconds timeout = std::chrono::milliseconds(500))
+	// VDR 2.8.4 may wait 1000 ms for input before its next main-thread hook.
+	static constexpr std::chrono::milliseconds DispatchTimeout{2000};
+	bool Request(int device, std::chrono::milliseconds timeout = DispatchTimeout)
 	{
 		std::unique_lock<std::mutex> lock(mutex);
 		if (stopped || pending || device < 0 || timeout.count() <= 0)
 			return false;
 		auto state = std::make_shared<State>(State{device, Clock::now() + timeout});
 		pending = state;
-		if (!changed.wait_until(lock, state->deadline, [&] { return stopped || state->done; })) {
-			if (pending == state && !state->running)
+		if (!changed.wait_until(lock, state->deadline, [&] { return state->running || state->done; })) {
+			if (pending == state)
 				pending.reset();
 			return false;
 		}
-		return !stopped && state->released;
+		// A started release must not outlive the caller's observed result.
+		changed.wait(lock, [&] { return state->done; });
+		return state->released;
 	}
 
 	template<class Release>
@@ -48,12 +52,15 @@ public:
 			if (stopped || !pending || pending->running)
 				return;
 			if (Clock::now() >= pending->deadline) {
+				pending->done = true;
 				pending.reset();
+				changed.notify_all();
 				return;
 			}
 			state = pending;
 			state->running = true;
 		}
+		changed.notify_all();
 		bool released = release(state->device);
 		{
 			std::lock_guard<std::mutex> lock(mutex);
@@ -67,11 +74,14 @@ public:
 
 	void Stop()
 	{
-		{
-			std::lock_guard<std::mutex> lock(mutex);
-			stopped = true;
+		std::unique_lock<std::mutex> lock(mutex);
+		stopped = true;
+		if (pending && !pending->running) {
+			pending->done = true;
 			pending.reset();
 		}
 		changed.notify_all();
+		// Stop is called on the VDR main thread, outside Dispatch().
+		changed.wait(lock, [&] { return !pending; });
 	}
 };
